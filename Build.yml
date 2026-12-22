@@ -1,0 +1,66 @@
+name: Mundo de Colores FINAL
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Acomodar proyecto solo
+        run: |
+          echo "=== Archivos en el repo ==="
+          find . -path ./.git -prune -o -type f -print | head -50
+          INDEX=$(find . -name index.html -not -path './.git/*' | head -1)
+          JAVA=$(find . -name MainActivity.java -not -path './.git/*' | head -1)
+          MANI=$(find . -name AndroidManifest.xml -not -path './.git/*' | head -1)
+          echo "index: $INDEX"
+          echo "java: $JAVA"
+          echo "manifest: $MANI"
+          PKG=$(grep -m1 '^package' "$JAVA" | sed 's/package //;s/;//;s/\r//')
+          echo "package: $PKG"
+          PKGPATH=$(echo "$PKG" | tr '.' '/')
+          mkdir -p "app/src/main/assets" "app/src/main/java/$PKGPATH"
+          cp "$INDEX" app/src/main/assets/index.html
+          cp "$JAVA" "app/src/main/java/$PKGPATH/MainActivity.java"
+          cp "$MANI" app/src/main/AndroidManifest.xml
+          cat > settings.gradle <<'EOF'
+          pluginManagement{repositories{google();mavenCentral();gradlePluginPortal()}}
+          dependencyResolutionManagement{repositories{google();mavenCentral()}}
+          rootProject.name='MundoDeColores'
+          include ':app'
+          EOF
+          cat > build.gradle <<'EOF'
+          plugins{id 'com.android.application' version '8.5.2' apply false}
+          EOF
+          cat > app/build.gradle <<EOF
+          plugins{id 'com.android.application'}
+          android{
+           namespace '$PKG'
+           compileSdk 34
+           defaultConfig{applicationId '$PKG';minSdk 24;targetSdk 34;versionCode 3;versionName '1.2'}
+           buildTypes{release{minifyEnabled false}}
+           compileOptions{sourceCompatibility JavaVersion.VERSION_17;targetCompatibility JavaVersion.VERSION_17}
+          }
+          EOF
+          echo "=== Proyecto acomodado ==="
+          find app -type f
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Compilar APK
+        run: gradle assembleDebug --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MUNDO-DE-COLORES-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
